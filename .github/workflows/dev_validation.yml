@@ -7,7 +7,7 @@ on:
       - dev
 
 jobs:
-  Dev Org-Validation:
+  Dev_Org_Validation:
 
     runs-on: ubuntu-latest
 
