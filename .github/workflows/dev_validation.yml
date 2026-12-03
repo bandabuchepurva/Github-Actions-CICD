@@ -31,10 +31,9 @@ jobs:
         env:
           SF_DEV_AUTH_URL: ${{ secrets.SF_DEV_AUTH_URL }}
         run: |
-          printf '%s' "$SF_DEV_AUTH_URL" | sf org login sfdx-url \
-            --sfdx-url-stdin \
-            --alias dev \
-            --set-default
+          echo "${{ secrets.SF_DEV_AUTH_URL }}" > auth.txt
+          sf org login sfdx-url --sfdx-url-file auth.txt --alias dev
+          rm auth.txt
 
       # Step 5: Validate deployment for Pull Requests
       - name: Validate Salesforce Deployment
