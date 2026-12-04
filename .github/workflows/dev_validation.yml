@@ -51,5 +51,14 @@ jobs:
 
       # Step 6: Validation Successful
       - name: Validation Results
-        if: github.event_name == 'push'
-        run: echo 'Dev Validation Succeeded'
+        if: success()
+        run: |
+          echo "Validation succeeded"
+          echo "### Salesforce validation succeeded"
+
+      # Step 7 : Runs only if validation failed
+      - name: Validation Failed
+        if: failure() && steps.validate.outcome == 'failure'
+        run: |
+          echo "Validation failed"
+          echo "### Salesforce validation failed"
