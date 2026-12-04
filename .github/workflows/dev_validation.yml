@@ -24,7 +24,9 @@ jobs:
 
       # Step 3: Install Salesforce CLI
       - name: Install Salesforce CLI
-        run: npm install --global @salesforce/cli
+        run: |
+          npm install --global @salesforce/cli
+          echo y | sf plugins install sfdx-git-delta
 
       # Step 4: Authenticate Salesforce Org
       - name: Salesforce Authentication
@@ -35,21 +37,38 @@ jobs:
           sf org login sfdx-url --sfdx-url-file auth.txt --alias dev
           rm auth.txt
 
-      # Step 5: Validate deployment for Pull Requests
-      - name: Validate Salesforce Deployment
-        if: github.event_name == 'pull_request'
+      # Step 5: Generate delta package (only files touched in this PR)
+      - name: Generate Delta Package
+        id: delta
+        run: |
+          mkdir -p delta
+          sf sgd source delta \
+            --from "origin/dev" \
+            --to "HEAD" \
+            --source-dir force-app \
+            --output-dir delta
+          echo "----- delta package.xml -----"
+          cat delta/package/package.xml
+          if grep -q '<types>' delta/package/package.xml; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "No metadata changes detected - skipping validation."
+          fi
+
+     # Step 6: Validate only the delta
+      - name: Validate Delta Deployment
+        id: validate
+        if: steps.delta.outputs.has_changes == 'true'
         run: |
           sf project deploy validate \
-          --source-dir force-app \
-          --target-org dev \
-          --test-level RunLocalTests \
-          --verbose \
-          --coverage-formatters text-summary \
-          --junit \
-          --results-dir test-results \
-          --wait 60
+            --manifest delta/package/package.xml \
+            --target-org dev \
+            --test-level RunLocalTests \
+            --verbose \
+            --wait 60
 
-      # Step 6: Validation Successful
+      # Step 7: Validation Successful
       - name: Validation Results
         if: success()
         run: |
