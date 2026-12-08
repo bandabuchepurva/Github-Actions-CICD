@@ -32,7 +32,7 @@ jobs:
       - name: Salesforce Authentication
         run: |
           echo "${{ secrets.SF_DEV_AUTH_URL }}" > auth.txt
-          sf org login sfdx-url --sfdx-url-file auth.txt --alias target
+          sf org login sfdx-url --sfdx-url-file auth.txt --alias dev
           rm auth.txt
 
       - name: Generate Delta Package
