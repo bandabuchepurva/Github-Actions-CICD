@@ -11,7 +11,7 @@ jobs:
   Deploy:
     runs-on: ubuntu-latest
     # dev branch -> "dev" environment, main branch -> "production" environment
-    environment: ${{ github.ref_name == 'dev' }}
+    environment: ${{ github.ref_name == 'main' && 'Production' || 'dev' }}
 
     steps:
       - name: Checkout Source Code
