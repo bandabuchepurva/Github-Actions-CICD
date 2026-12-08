@@ -1,0 +1,79 @@
+name: Dev_Deployment
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - 'force-app/**'
+
+jobs:
+  Deploy:
+    runs-on: ubuntu-latest
+    # dev branch -> "dev" environment, main branch -> "production" environment
+    environment: ${{ github.ref_name == 'dev' }}
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Salesforce CLI and SGD
+        run: |
+          npm install --global @salesforce/cli
+          echo y | sf plugins install sfdx-git-delta
+
+      - name: Salesforce Authentication
+        run: |
+          echo "${{ secrets.SF_AUTH_URL }}" > auth.txt
+          sf org login sfdx-url --sfdx-url-file auth.txt --alias target
+          rm auth.txt
+
+      - name: Generate Delta Package
+        id: delta
+        run: |
+          FROM="${{ github.event.before }}"
+          # First push of a new branch has no "before" commit -> fall back to previous commit
+          if [ "$FROM" = "0000000000000000000000000000000000000000" ]; then FROM="HEAD~1"; fi
+          mkdir -p delta
+          sf sgd source delta --from "$FROM" --to "HEAD" --source-dir force-app --output-dir delta
+          echo "----- package.xml (add/modify) -----";  cat delta/package/package.xml
+          echo "----- destructiveChanges.xml (delete) -----"; cat delta/destructiveChanges/destructiveChanges.xml
+          if grep -q '<types>' delta/package/package.xml; then HAS_CHANGES=true; else HAS_CHANGES=false; fi
+          if grep -q '<types>' delta/destructiveChanges/destructiveChanges.xml; then HAS_DELETES=true; else HAS_DELETES=false; fi
+          echo "has_changes=$HAS_CHANGES" >> $GITHUB_OUTPUT
+          echo "has_deletes=$HAS_DELETES" >> $GITHUB_OUTPUT
+
+      - name: Deploy Delta
+        id: deploy
+        if: steps.delta.outputs.has_changes == 'true' || steps.delta.outputs.has_deletes == 'true'
+        run: |
+          DESTRUCTIVE=""
+          if [ "${{ steps.delta.outputs.has_deletes }}" = "true" ]; then
+            DESTRUCTIVE="--post-destructive-changes delta/destructiveChanges/destructiveChanges.xml"
+          fi
+          sf project deploy start \
+            --manifest delta/package/package.xml \
+            $DESTRUCTIVE \
+            --target-org target \
+            --test-level RunLocalTests \
+            --verbose \
+            --wait 60
+
+      - name: Deployment Succeeded
+        if: success() && steps.deploy.outcome == 'success'
+        run: |
+          echo "Deployment to ${{ github.ref_name }} succeeded"
+          echo "### Deployment to ${{ github.ref_name }} succeeded" >> $GITHUB_STEP_SUMMARY
+
+      - name: Deployment Failed
+        if: failure() && steps.deploy.outcome == 'failure'
+        run: |
+          echo "Deployment to ${{ github.ref_name }} failed"
+          echo "### Deployment to ${{ github.ref_name }} failed" >> $GITHUB_STEP_SUMMARY
