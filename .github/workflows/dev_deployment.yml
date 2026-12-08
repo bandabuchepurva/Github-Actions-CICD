@@ -30,6 +30,8 @@ jobs:
           echo y | sf plugins install sfdx-git-delta
 
       - name: Salesforce Authentication
+        env:
+          SF_DEV_AUTH_URL: ${{ secrets.SF_DEV_AUTH_URL }}
         run: |
           echo "${{ secrets.SF_DEV_AUTH_URL }}" > auth.txt
           sf org login sfdx-url --sfdx-url-file auth.txt --alias dev
@@ -61,7 +63,7 @@ jobs:
           sf project deploy start \
             --manifest delta/package/package.xml \
             $DESTRUCTIVE \
-            --target-org target \
+            --target-org dev \
             --test-level RunLocalTests \
             --verbose \
             --wait 60
